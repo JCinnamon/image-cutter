@@ -673,6 +673,13 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const pct = (n, d) => d ? (100 * n / d) : 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const safeName = s => String(s).replace(/[^\w.\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+/* project__original-name_cutout.png. The double underscore marks where the project
+   name ends, and the original name is left as it was, so the Analyzer can always
+   match a cut-out back to its source photo. */
+const outBase = (project, name) => {
+  const proj = safeName(project || 'cutter').replace(/_{2,}/g, '_').replace(/_+$/, '') || 'cutter';
+  return `${proj}__${stem(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')}`;
+};
 const stem = s => s.replace(/\.[^.]+$/, '');
 function today() {
   const d = new Date();
@@ -789,6 +796,9 @@ function describeModel() {
     : (m.warn || ''));
 }
 
+// Pinned so results can't change without an edit here. Recorded in the measurements CSV.
+const TRANSFORMERS_VERSION = '4.3.1';
+
 async function loadModel() {
   const key = $('model-sel').value;
   if (S.working) return;
@@ -798,8 +808,8 @@ async function loadModel() {
     const dev = await detectDevice();
     if (!S.tjs) {
       setStatus('model-status', 'Loading the Transformers.js library…');
-      log('importing transformers.js@4');
-      S.tjs = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4');
+      log('importing transformers.js@' + TRANSFORMERS_VERSION);
+      S.tjs = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@' + TRANSFORMERS_VERSION);
       S.tjs.env.allowLocalModels = false;
       log('transformers.js loaded');
     }
@@ -1610,7 +1620,12 @@ async function runAuto() {
     /* One point per pass. The decoders in SAM 2 and 3 fix the point-batch
        axis at one, and a batched request does not merely fail: it leaves
        the session unusable for everything afterwards. */
-    const raw = [];
+    /* Duplicates are removed as each region arrives, and at most MAX_REGIONS are held,
+       so memory stays bounded however fine the grid is. Holding every mask until the
+       end could reach about 3 GB on a 32×32 grid. */
+    const MAX_REGIONS = 80;
+    const kept = [];
+    const better = (a, b) => (a.score - b.score) || (a.area - b.area);
     for (let s = 0; s < pts.length; s++) {
       if (S.stop) break;
       tested++;
@@ -1627,10 +1642,23 @@ async function runAuto() {
         const st = maskStats(mask, im.pw, im.ph);
         const af = st.area / (im.pw * im.ph);
         if (af < minArea || af > 0.995) { rejArea++; }
-        else { raw.push({ mask, score, ...st, areaFrac: af, lo: Float32Array.from(lo), lw, lh, frac, on: true }); kept0++; }
+        else {
+          kept0++;
+          const c = { mask, score, ...st, areaFrac: af, lw, lh, frac, on: true };
+          let dupAt = -1;
+          for (let k = 0; k < kept.length; k++) {
+            if (Math.abs(c.areaFrac - kept[k].areaFrac) > .4) continue;
+            if (iou(c.mask, kept[k].mask) > .72) { dupAt = k; break; }
+          }
+          const worst = kept.length >= MAX_REGIONS ? kept.reduce((w, r, k) => better(r, kept[w]) < 0 ? k : w, 0) : -1;
+          const slot = dupAt >= 0 ? (better(c, kept[dupAt]) > 0 ? dupAt : -1)
+                     : worst >= 0 ? (better(c, kept[worst]) > 0 ? worst : -1)
+                     : kept.length;
+          if (slot >= 0) { c.lo = Float32Array.from(lo); kept[slot] = c; }
+        }
       }
       if (s % 4 === 3 || s === pts.length - 1) {
-        setStatus('auto-status', `Point ${s + 1} of ${pts.length} · ${raw.length} regions so far`);
+        setStatus('auto-status', `Point ${s + 1} of ${pts.length} · ${kept.length} regions so far`);
         showProg('auto-prog', (s + 1) / pts.length);
         await sleep(0);
       }
@@ -1639,17 +1667,6 @@ async function runAuto() {
     if (tested) { S.msPerPoint = (performance.now() - t0) / tested; gridEstimate(); }
     log(`auto: tested=${tested} kept=${kept0} rejected(score)=${rejScore} rejected(size)=${rejArea} · ${S.msPerPoint ? S.msPerPoint.toFixed(0) + 'ms/point' : ''}`);
 
-    raw.sort((a, b) => (b.score - a.score) || (b.area - a.area));
-    const kept = [];
-    for (const c of raw) {
-      let dup = false;
-      for (const k of kept) {
-        if (Math.abs(c.areaFrac - k.areaFrac) > .4) continue;
-        if (iou(c.mask, k.mask) > .72) { dup = true; break; }
-      }
-      if (!dup) kept.push(c);
-      if (kept.length >= 80) break;
-    }
     kept.sort((a, b) => b.area - a.area);
     S.cands = kept;
     log(`auto: ${kept.length} distinct after removing duplicates · ${((performance.now() - t0) / 1000).toFixed(1)}s`);
@@ -2129,7 +2146,7 @@ const CSV_HEAD = ['file', 'export_width', 'export_height', 'regions', 'score',
   'bbox_width', 'bbox_height', 'centroid_x', 'centroid_y', 'centroid_x_rel', 'centroid_y_rel',
   'model', 'device',
   'gps_lat', 'gps_lon', 'gps_alt', 'datetime', 'camera_make', 'camera_model', 'orientation',
-  'cutout_width', 'cutout_height', 'cutout_y0', 'canvas_mode', 'cropped_to_bbox'];
+  'cutout_width', 'cutout_height', 'cutout_y0', 'canvas_mode', 'cropped_to_bbox', 'transformers_js_version'];
 
 function statsRow(im, s, w, h) {
   const bb = s.bbox || [0, 0, 0, 0];
@@ -2153,7 +2170,7 @@ function statsRow(im, s, w, h) {
     s.cx.toFixed(1), s.cy.toFixed(1), (s.cx / w).toFixed(4), (s.cy / h).toFixed(4),
     S.modelKey ? MODELS[S.modelKey].repo : '', S.device || '',
     g(e.lat), g(e.lon), g(e.alt), g(e.datetime), g(e.make), g(e.model), g(e.orientation),
-    cutW, cutH, cutY0, mode, cropped ? 'yes' : 'no'];
+    cutW, cutH, cutY0, mode, cropped ? 'yes' : 'no', TRANSFORMERS_VERSION];
 }
 function toCSV(rows) {
   const esc2 = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -2185,7 +2202,7 @@ async function exportCurrent() {
   if (!kinds.length && !$('out-csv').checked) { setStatus('export-status', 'Tick at least one output.', 'err'); return; }
   setStatus('export-status', 'Building files…');
   const opts = currentOpts();
-  const base = `${safeName($('proj').value || 'cutter')}_${safeName(stem(im.name))}`;
+  const base = outBase($('proj').value, im.name);
   try {
     let stats = null, w = 0, h = 0;
     const wantExif = $('opt-exif').checked;
@@ -2224,7 +2241,7 @@ async function exportAll() {
       const im = list[i];
       setStatus('export-status', `Packing ${i + 1} of ${list.length} — ${im.name}`);
       showProg('export-prog', i / list.length);
-      const base = `${safeName($('proj').value || 'cutter')}_${safeName(stem(im.name))}`;
+      const base = outBase($('proj').value, im.name);
       let stats = null, w = 0, h = 0;
       const wantExif = $('opt-exif').checked;
       for (const [kind, suffix] of kinds) {

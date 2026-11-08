@@ -53,6 +53,9 @@ A typical research sequence runs Image Cutter → Batch Image Analyzer → Image
 - The model proposes a mask; it does not verify one. Treat a mask as an instrument reading: report which model produced it and check a sample by eye. Every export records the model and the device it ran on.
 - The model resizes each image to about 1024 px internally, so working above ~2000 px costs memory and time without sharpening the mask; exports are rebuilt at the size you choose.
 - Above roughly 200 images the browser may feel sluggish, since everything runs client-side.
+- "Everything" mode keeps at most 80 regions at a time, removing duplicates as it goes, so a finer grid takes longer but doesn't use much more memory.
+- Exported files are named `project__original-name_cutout.png`. The double underscore marks where the project name ends, so Batch Image Analyzer can match a cut-out to its source photo whatever the project is called. Cut-outs made before this change under a custom project name won't match, so export them again.
+- The Transformers.js version is pinned, and is recorded in the measurements CSV.
 - Exported PNGs are saved upright, so their EXIF orientation is set to 1 (normal). The measurements CSV still shows the source photo's original orientation. Cut-outs made from rotated phone photos before this change may open sideways, so export them again.
 
 ---
