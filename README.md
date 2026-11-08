@@ -53,7 +53,7 @@ A typical research sequence runs Image Cutter → Batch Image Analyzer → Image
 - The model proposes a mask; it does not verify one. Treat a mask as an instrument reading: report which model produced it and check a sample by eye. Every export records the model and the device it ran on.
 - The model resizes each image to about 1024 px internally, so working above ~2000 px costs memory and time without sharpening the mask; exports are rebuilt at the size you choose.
 - Above roughly 200 images the browser may feel sluggish, since everything runs client-side.
-- EXIF orientation is copied verbatim under full passthrough; if a downstream tool auto-rotates, be aware the tag travels with the file.
+- Exported PNGs are saved upright, so their EXIF orientation is set to 1 (normal). The measurements CSV still shows the source photo's original orientation. Cut-outs made from rotated phone photos before this change may open sideways, so export them again.
 
 ---
 
