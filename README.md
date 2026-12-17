@@ -4,7 +4,7 @@ A browser-based tool for isolating part of an image using Meta's Segment Anythin
 
 **[Live demo →](https://www.jonathancinnamon.com/image-cutter/)**
 
-Part of [Vis-O-Matic](https://www.jonathancinnamon.com/vis-o-matic/), alongside [Batch Image Analyzer](https://www.jonathancinnamon.com/image-colour-analyzer/) and [Image Visualizer](https://www.jonathancinnamon.com/image-colour-visualizer/).
+Part of [Vis-O-Matic](https://www.jonathancinnamon.com/vis-o-matic/), alongside [Batch Image Analyzer](https://www.jonathancinnamon.com/image-colour-analyzer/) and [Image Colour Visualizer](https://www.jonathancinnamon.com/image-colour-visualizer/).
 
 ---
 
@@ -44,7 +44,7 @@ PNG inputs and any images without EXIF simply leave those fields blank. All pars
 5. In the Export panel, tick the outputs you want (cut-out, inverse, mask, measurements CSV), set the options (crop, largest component, feathering, and Preserve GPS / EXIF), and name the project.
 6. **Export current image**, or **Export included as ZIP** for a batch.
 
-A typical research sequence runs Image Cutter → Batch Image Analyzer → Image Visualizer, handing folders of cut-outs and CSVs from one tool to the next. Each tool also works on its own.
+A typical research sequence runs Image Cutter → Batch Image Analyzer → Image Colour Visualizer, handing folders of cut-outs and CSVs from one tool to the next. Each tool also works on its own.
 
 ---
 
